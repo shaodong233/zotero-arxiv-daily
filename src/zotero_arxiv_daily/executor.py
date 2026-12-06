@@ -4,7 +4,9 @@ from omegaconf import DictConfig
 from .utils import glob_match
 from .retriever import get_retriever_cls
 from .protocol import CorpusPaper
+import os
 import random
+from .delivery_history import DeliveryHistory
 from datetime import datetime
 from .reranker import get_reranker_cls
 from .construct_email import render_email
@@ -58,6 +60,16 @@ class Executor:
 
     
     def run(self):
+        state_path = os.environ.get("DIGEST_HISTORY_PATH")
+        history = (
+            DeliveryHistory(
+                state_path,
+                os.environ.get("DIGEST_HISTORY_KEY") or self.config.email.sender_password,
+                str(self.config.email.receiver).strip().lower(),
+            )
+            if state_path
+            else None
+        )
         corpus = self.fetch_zotero_corpus()
         corpus = self.filter_corpus(corpus)
         if len(corpus) == 0:
@@ -73,6 +85,12 @@ class Executor:
             logger.info(f"Retrieved {len(papers)} {source} papers")
             all_papers.extend(papers)
         logger.info(f"Total {len(all_papers)} papers retrieved from all sources")
+        batch = None
+        if history is not None and all_papers:
+            all_papers, batch = history.candidates(all_papers)
+            if not all_papers:
+                logger.info("arXiv batch already processed or all papers already delivered; skipping email.")
+                return
         reranked_papers = []
         if len(all_papers) > 0:
             logger.info("Reranking papers...")
@@ -90,7 +108,12 @@ class Executor:
         elif not self.config.executor.send_empty:
             logger.info("No new papers found. No email will be sent.")
             return
+        if history is not None and all_papers and not reranked_papers:
+            logger.info("No eligible papers after reranking; skipping email.")
+            return
         logger.info("Sending email...")
         email_content = render_email(reranked_papers)
         send_email(self.config, email_content)
+        if history is not None and reranked_papers:
+            history.record_delivery(reranked_papers, batch)
         logger.info("Email sent successfully")

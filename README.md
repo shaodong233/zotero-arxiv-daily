@@ -49,6 +49,22 @@
 ![screenshot](./assets/screenshot.png)
 
 ## 🚀 Usage
+### Repeat delivery protection
+The default-branch workflow restores a recent delivery ledger before ranking.
+An already delivered arXiv batch is skipped completely; overlapping batches
+exclude previously emailed arXiv IDs before ranking, PDF downloads and summaries.
+arXiv versions share one ID. The ledger records only keyed fingerprints after
+SMTP acceptance, not paper IDs or email addresses. Scheduled and manual
+default-branch sends are serialized. The schedule is unchanged.
+
+The first run starts with no history of earlier emails. The Actions cache may
+be evicted; an empty cache or rotated ledger key starts a new history. The
+ledger retains entries for up to 90 days when the cache is available. SMTP
+acceptance and cache persistence are separate operations; a runner failure
+between them can still cause a repeat. Optional local runs can set
+`DIGEST_HISTORY_PATH` to a persistent path and `DIGEST_HISTORY_KEY` to a stable
+secret (defaults to the configured SMTP password).
+
 ### Quick Start
 1. Fork (and star😘) this repo.
 ![fork](./assets/fork.png)

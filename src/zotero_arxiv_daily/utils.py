@@ -115,6 +115,13 @@ def send_email(config:DictConfig, html:str):
             logger.debug(f"Failed to use SSL. {e}\nTry to use plain text.")
             server = smtplib.SMTP(smtp_server, smtp_port)
 
-    server.login(sender, password)
-    server.sendmail(sender, [receiver], msg.as_string())
-    server.quit()
+    try:
+        server.login(sender, password)
+        server.sendmail(sender, [receiver], msg.as_string())
+    finally:
+        # QUIT is cleanup; a disconnect here must not turn SMTP acceptance
+        # into an apparent send failure and cause the next run to resend.
+        try:
+            server.quit()
+        except (OSError, smtplib.SMTPException):
+            server.close()
